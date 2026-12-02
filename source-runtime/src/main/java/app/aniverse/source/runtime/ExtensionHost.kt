@@ -101,7 +101,10 @@ object ExtensionHost {
             )
         }
 
-        val className = format.factoryClass?.takeIf { it.isNotBlank() } ?: readAniyomiService(apk)
+        val declared = format.factoryClass?.takeIf { it.isNotBlank() } ?: readAniyomiService(apk)
+        // Repositories built with the current tooling write the entry point as `.ExtensionGenerated`
+        // and rely on the package the APK declares, so it has to be expanded before Class.forName.
+        val className = ExtensionEntryPoint.absolute(pkg, declared)
         if (className.isNullOrBlank()) {
             throw ExtensionLoadException("This Aniyomi extension does not name a source class")
         }
@@ -128,7 +131,16 @@ object ExtensionHost {
     )
 
     private fun instantiateAniyomi(className: String, loader: ClassLoader): List<AnimeSource> {
-        val type = Class.forName(className, true, loader)
+        val type = try {
+            Class.forName(className, true, loader)
+        } catch (e: ClassNotFoundException) {
+            throw ExtensionLoadException("$className is not part of this extension APK", e)
+        } catch (e: LinkageError) {
+            throw ExtensionLoadException(
+                "$className needs an extension API this build of AniVerse does not provide (${e.message})",
+                e,
+            )
+        }
         val instance = try {
             type.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
         } catch (e: NoSuchMethodException) {

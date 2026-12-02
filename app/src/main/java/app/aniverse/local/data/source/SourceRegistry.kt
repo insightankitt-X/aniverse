@@ -1,9 +1,11 @@
 package app.aniverse.local.data.source
 
 import app.aniverse.local.data.db.ExtensionDao
+import app.aniverse.local.data.db.ExtensionEntity
 import app.aniverse.local.data.db.RepoDao
 import app.aniverse.local.domain.model.SourceRef
 import app.aniverse.source.api.Source
+import app.aniverse.source.runtime.ExtensionLoadException
 import app.aniverse.source.runtime.SourceRuntime
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -31,20 +33,27 @@ class SourceRegistry @Inject constructor(
         return extensions.flatMap { extension ->
             val trusted = extension.repoId != null && extension.repoId in trustedRepoIds
             val sources = sourcesOf(extension.pkg)
-            sources.map { source ->
-                Handle(
-                    ref = SourceRef(
-                        pkg = extension.pkg,
-                        sourceId = source.sourceId,
-                        name = source.name,
-                        lang = source.lang,
-                        nsfw = extension.nsfw,
-                        enabled = extension.enabled,
-                        trusted = trusted,
-                    ),
-                    source = source,
-                )
-            }
+            sources.map { source -> Handle(refOf(extension, source, trusted), source) }
+        }
+    }
+
+    /**
+     * The sources of a single extension, or the reason they could not be loaded. Browsing uses
+     * [enabled] and stays usable when one extension is broken; the extensions screen uses this so
+     * "Open" reports the real failure instead of looking like an extension without sources.
+     */
+    suspend fun handlesFor(pkg: String): Result<List<Handle>> {
+        val extension = extensionDao.byPkg(pkg)
+            ?: return Result.failure(ExtensionLoadException("This extension is no longer listed in any repository"))
+        if (!extension.installed) {
+            return Result.failure(ExtensionLoadException("Android does not report $pkg as installed"))
+        }
+        if (!extension.enabled) {
+            return Result.failure(ExtensionLoadException("Sources are turned off for this extension"))
+        }
+        val trusted = extension.repoId?.let { id -> repoDao.byId(id)?.trusted } ?: false
+        return load(pkg).map { sources ->
+            sources.map { source -> Handle(refOf(extension, source, trusted), source) }
         }
     }
 
@@ -53,10 +62,7 @@ class SourceRegistry @Inject constructor(
         if (!extension.installed || !extension.enabled) return null
         val source = sourcesOf(pkg).firstOrNull { it.sourceId == sourceId } ?: return null
         val trusted = extension.repoId?.let { id -> repoDao.byId(id)?.trusted } ?: false
-        return Handle(
-            ref = SourceRef(pkg, sourceId, source.name, source.lang, extension.nsfw, extension.enabled, trusted),
-            source = source,
-        )
+        return Handle(refOf(extension, source, trusted), source)
     }
 
     /** Drops the cached sources, e.g. after an extension is installed, updated or removed. */
@@ -65,12 +71,25 @@ class SourceRegistry @Inject constructor(
         if (pkg != null) runtime.reset(pkg)
     }
 
-    private suspend fun sourcesOf(pkg: String): List<Source> {
+    private fun refOf(extension: ExtensionEntity, source: Source, trusted: Boolean): SourceRef = SourceRef(
+        pkg = extension.pkg,
+        sourceId = source.sourceId,
+        name = source.name,
+        lang = source.lang,
+        nsfw = extension.nsfw,
+        enabled = extension.enabled,
+        trusted = trusted,
+    )
+
+    private suspend fun sourcesOf(pkg: String): List<Source> = load(pkg).getOrElse { emptyList() }
+
+    /** Failures are not cached: the user may have just re-enabled or reinstalled the extension. */
+    private suspend fun load(pkg: String): Result<List<Source>> {
         val now = System.currentTimeMillis()
-        cache[pkg]?.let { cached -> if (now - cached.at < CACHE_TTL_MS) return cached.sources }
-        val sources = runCatching { runtime.sources(pkg) }.getOrElse { emptyList() }
-        cache[pkg] = Cached(sources, now)
-        return sources
+        cache[pkg]?.let { cached -> if (now - cached.at < CACHE_TTL_MS) return Result.success(cached.sources) }
+        val result = runCatching { runtime.sources(pkg) }
+        result.getOrNull()?.let { sources -> cache[pkg] = Cached(sources, now) }
+        return result
     }
 
     private companion object {

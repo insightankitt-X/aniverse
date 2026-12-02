@@ -228,12 +228,21 @@ class ExtensionsViewModel @Inject constructor(
 
     fun open(pkg: String, onOpen: (SourceRef) -> Unit) {
         viewModelScope.launch {
-            val handle = runCatching { registry.enabled().firstOrNull { it.ref.pkg == pkg } }.getOrNull()
-            if (handle == null) {
-                _state.update { it.copy(message = "No sources from this extension are available") }
-            } else {
-                onOpen(handle.ref)
-            }
+            registry.handlesFor(pkg)
+                .onSuccess { handles ->
+                    val handle = handles.firstOrNull()
+                    if (handle == null) {
+                        _state.update { it.copy(message = "No sources from this extension are available") }
+                    } else {
+                        onOpen(handle.ref)
+                    }
+                }
+                .onFailure { error ->
+                    // The extension host reports why an APK could not be loaded; showing it is the
+                    // difference between "this extension is empty" and "this extension is broken".
+                    val reason = error.message?.takeIf { it.isNotBlank() }
+                    _state.update { it.copy(message = reason ?: "This extension could not be loaded") }
+                }
         }
     }
 

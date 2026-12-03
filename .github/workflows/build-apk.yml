@@ -49,7 +49,9 @@ jobs:
           gradle-version: '8.10.2'
 
       - name: Verify palette contrast
-        run: gradle :app:testDebugUnitTest --tests "app.aniverse.local.ThemeContrastTest" --console=plain
+        run: |
+          set -o pipefail
+          gradle :app:testDebugUnitTest --tests "app.aniverse.local.ThemeContrastTest" --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
 
       - name: Build APK
         run: |

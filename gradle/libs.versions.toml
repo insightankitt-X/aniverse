@@ -1,8 +1,8 @@
 [versions]
 agp = "8.7.2"
-kotlin = "2.0.21"
-ksp = "2.0.21-1.0.28"
-hilt = "2.52"
+kotlin = "2.2.21"
+ksp = "2.2.21-2.0.5"
+hilt = "2.57.2"
 androidxHilt = "1.2.0"
 coreKtx = "1.13.1"
 splashscreen = "1.0.1"
@@ -10,15 +10,15 @@ lifecycle = "2.8.7"
 activityCompose = "1.9.3"
 composeBom = "2024.10.01"
 navigation = "2.8.4"
-room = "2.6.1"
+room = "2.7.2"
 datastore = "1.1.1"
 work = "2.9.1"
-# Aniyomi-format extensions are compiled against OkHttp 5 (the host they target ships 5.x) and
-# their bytecode is resolved against this classpath at runtime. OkHttp 4.12 has no
-# CacheControl.Builder.maxAge(Duration) (JVM name `maxAge-LRDsOJo`), so every extension that calls it
-# died with NoSuchMethodError right after install. alpha.14 is the newest 5.x release whose Kotlin
-# metadata this project's Kotlin 2.0.21 can read; bump Kotlin before moving to a later 5.x.
-okhttp = "5.0.0-alpha.14"
+# Aniyomi-format extensions are compiled against the OkHttp 5 that the Aniyomi host ships, and their
+# bytecode resolves against this classpath at runtime, so the host has to expose that ABI. OkHttp 4.12
+# has no CacheControl.Builder.maxAge(Duration) (`maxAge-LRDsOJo`), which made installed extensions die
+# with NoSuchMethodError. 5.4.0 is the version the extension repos build against; it carries Kotlin 2.2
+# metadata, which is why the project is on Kotlin 2.2.
+okhttp = "5.4.0"
 retrofit = "2.11.0"
 serialization = "1.7.3"
 coroutines = "1.9.0"

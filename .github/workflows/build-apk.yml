@@ -59,12 +59,20 @@ jobs:
           set -o pipefail
           gradle :app:assembleDebug --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
 
+      # The debug APK is not shrunk, so it cannot catch R8 removing members that
+      # extensions reflectively link against. Building the minified variant here keeps
+      # the ProGuard keep rules honest.
+      - name: Assemble minified release APK
+        run: |
+          set -o pipefail
+          gradle :app:assembleRelease --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
+
       - name: Report build errors
         if: failure()
         run: |
           LOG="$RUNNER_TEMP/build.log"
           [ -f "$LOG" ] || exit 0
-          grep -a -A 6 -E '^e: |error:|FAILURE:|What went wrong|Execution failed|Could not (resolve|find|download)|Unresolved reference|Caused by:|> Task .*FAILED|issues were found when checking AAR metadata|requires (a )?newer|compiled against' "$LOG" | head -n 40 | cut -c1-900 | while IFS= read -r line; do echo "::error::${line}"; done
+          grep -a -A 6 -E '^e: |error:|FAILURE:|What went wrong|Execution failed|Could not (resolve|find|download)|Unresolved reference|Caused by:|> Task .*FAILED|issues were found when checking AAR metadata|requires (a )?newer|compiled against|R8:|Missing class' "$LOG" | head -n 40 | cut -c1-900 | while IFS= read -r line; do echo "::error::${line}"; done
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

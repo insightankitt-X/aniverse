@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "app.aniverse.source.runtime"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 26

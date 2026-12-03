@@ -63,7 +63,7 @@ jobs:
         run: |
           LOG="$RUNNER_TEMP/build.log"
           [ -f "$LOG" ] || exit 0
-          grep -aE '^e: |error:|FAILURE:|What went wrong|Execution failed|Could not (resolve|find|download)|Unresolved reference|Caused by:|> Task .*FAILED' "$LOG" | head -n 20 | cut -c1-900 | while IFS= read -r line; do echo "::error::${line}"; done
+          grep -a -A 6 -E '^e: |error:|FAILURE:|What went wrong|Execution failed|Could not (resolve|find|download)|Unresolved reference|Caused by:|> Task .*FAILED|issues were found when checking AAR metadata|requires (a )?newer|compiled against' "$LOG" | head -n 40 | cut -c1-900 | while IFS= read -r line; do echo "::error::${line}"; done
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

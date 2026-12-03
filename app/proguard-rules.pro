@@ -15,6 +15,17 @@
 -keep interface keiyoushi.** { *; }
 -keep class uy.kohesive.injekt.** { *; }
 -keep interface uy.kohesive.injekt.** { *; }
+
+# Extensions also use OkHttp/Okio directly (clients, CacheControl, bodies, headers). Those calls are
+# invisible to R8, which would otherwise delete every overload the app itself never calls - exactly
+# how CacheControl.Builder.maxAge(Duration) went missing from a minified build.
+-keep class okhttp3.** { *; }
+-keep interface okhttp3.** { *; }
+-keep class okio.** { *; }
+-keep interface okio.** { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**
+
 -dontwarn org.jsoup.**
 -dontwarn fi.iki.elonen.**
 -dontwarn app.cash.quickjs.**

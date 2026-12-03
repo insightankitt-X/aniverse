@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "app.aniverse.local"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "app.aniverse.local"

@@ -74,6 +74,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.palette.graphics.Palette
+import app.aniverse.local.data.source.userMessage
 import app.aniverse.local.domain.model.Category
 import app.aniverse.local.domain.model.DownloadState
 import app.aniverse.local.domain.model.Episode
@@ -123,6 +124,7 @@ class DetailsViewModel @Inject constructor(
         val showCategoryPicker: Boolean = false,
         val resumeEpisodeId: Long? = null,
         val error: String? = null,
+        val episodeError: String? = null,
         val grid: Boolean = false,
         val message: String? = null,
         val tab: Int = 0,
@@ -160,7 +162,7 @@ class DetailsViewModel @Inject constructor(
 
     fun load() {
         viewModelScope.launch {
-            _state.update { it.copy(loading = true, error = null) }
+            _state.update { it.copy(loading = true, error = null, episodeError = null) }
             val stub = _state.value.series ?: Series(
                 id = seriesIdArg,
                 sourcePkg = pkgArg,
@@ -173,8 +175,12 @@ class DetailsViewModel @Inject constructor(
                 return@launch
             }
             val detailed = browseRepository.details(stub).getOrElse { stub }
-            val episodes = browseRepository.episodes(detailed)
-                .getOrElse { libraryRepository.cacheEpisodes(detailed).getOrElse { emptyList() } }
+            var episodeError: String? = null
+            val episodes = browseRepository.episodes(detailed).getOrElse { error ->
+                val cached = libraryRepository.cacheEpisodes(detailed).getOrElse { emptyList() }
+                if (cached.isEmpty()) episodeError = error.userMessage()
+                cached
+            }
             val resume = episodes.firstOrNull { it.positionMs > 0L && it.durationMs > 0L && !it.watched }?.id
                 ?: episodes.firstOrNull { !it.watched }?.id
             val inLibrary = runCatching { libraryRepository.isInLibrary(detailed) }.getOrDefault(false)
@@ -183,6 +189,7 @@ class DetailsViewModel @Inject constructor(
                     loading = false,
                     series = detailed.copy(inLibrary = inLibrary),
                     episodes = episodes,
+                    episodeError = episodeError,
                     resumeEpisodeId = resume,
                     error = null,
                 )
@@ -361,7 +368,25 @@ fun DetailsScreen(
 
                     if (state.episodes.isEmpty()) {
                         item(key = "noEpisodes") {
-                            EmptyState(title = "No episodes", message = "This source returned no episodes for this series.")
+                            val episodeError = state.episodeError
+                            if (episodeError != null) {
+                                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
+                                    Text(
+                                        "Couldn't load the episode list",
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        episodeError,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Spacer(Modifier.height(12.dp))
+                                    PillButton("Try again", viewModel::load, style = PillStyle.Outlined)
+                                }
+                            } else {
+                                EmptyState(title = "No episodes", message = "This source returned no episodes for this series.")
+                            }
                         }
                     } else if (state.grid) {
                         items(state.episodes.chunked(4), key = { row -> "row-${row.first().id}" }) { rowEpisodes ->

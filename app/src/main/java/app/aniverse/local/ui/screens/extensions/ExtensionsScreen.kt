@@ -18,8 +18,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -28,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -38,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,6 +95,12 @@ fun installFailureText(failure: InstallFailure, message: String): String = when 
     InstallFailure.NOT_FOUND -> message
     InstallFailure.UNKNOWN -> message
 }
+
+/** Matches an extension by display name or package id, case-insensitively. */
+private fun matches(query: String, name: String, pkg: String): Boolean =
+    query.isBlank() ||
+        name.contains(query, ignoreCase = true) ||
+        pkg.contains(query, ignoreCase = true)
 
 @HiltViewModel
 class ExtensionsViewModel @Inject constructor(
@@ -269,6 +279,13 @@ fun ExtensionsScreen(
     val snackbar = remember { SnackbarHostState() }
     var adding by remember { mutableStateOf(false) }
     var trustPrompt by remember { mutableStateOf<Pair<Long, String>?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+
+    val installedItems = state.installed.filter { matches(query, it.name, it.pkg) }
+    val availableRepos = state.available.mapNotNull { repo ->
+        val extensions = repo.extensions.filter { matches(query, it.name, it.pkg) }
+        if (extensions.isEmpty()) null else repo.copy(extensions = extensions)
+    }
 
     LaunchedEffect(state.message) {
         state.message?.let { message ->
@@ -289,6 +306,27 @@ fun ExtensionsScreen(
             },
         )
 
+        if (state.loaded && (state.installed.isNotEmpty() || state.available.isNotEmpty())) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Filter by name or package") },
+                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotBlank()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Clear filter")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(50),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+            )
+        }
+
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 !state.loaded -> LoadingState()
@@ -307,21 +345,29 @@ fun ExtensionsScreen(
                     item(key = "installedHeader") {
                         SectionHeader(
                             title = "Installed",
-                            subtitle = "${state.installed.size} extension(s) · ${state.updateCount} update(s) available",
+                            subtitle = if (query.isBlank()) {
+                                "${state.installed.size} extension(s) · ${state.updateCount} update(s) available"
+                            } else {
+                                "${installedItems.size} of ${state.installed.size} installed · ${state.updateCount} update(s) available"
+                            },
                             modifier = Modifier.padding(top = 6.dp),
                         )
                     }
-                    if (state.installed.isEmpty()) {
+                    if (installedItems.isEmpty()) {
                         item(key = "noInstalled") {
                             Text(
-                                "Nothing installed yet. Pick a source from a repository below.",
+                                if (query.isNotBlank()) {
+                                    "No installed extensions match \"$query\"."
+                                } else {
+                                    "Nothing installed yet. Pick a source from a repository below."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 20.dp),
                             )
                         }
                     }
-                    items(state.installed, key = { it.pkg }) { extension ->
+                    items(installedItems, key = { it.pkg }) { extension ->
                         InstalledCard(
                             extension = extension,
                             busy = state.busyPkg == extension.pkg,
@@ -341,7 +387,18 @@ fun ExtensionsScreen(
                         )
                     }
 
-                    state.available.forEach { repo ->
+                    if (query.isNotBlank() && availableRepos.isEmpty()) {
+                        item(key = "noAvailableMatch") {
+                            Text(
+                                "No available extensions match \"$query\".",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+
+                    availableRepos.forEach { repo ->
                         item(key = "repo-${repo.repoId}") {
                             SectionHeader(
                                 title = repo.repoName,

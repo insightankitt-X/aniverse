@@ -17,24 +17,22 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -62,12 +61,15 @@ import app.aniverse.local.domain.repository.ExtensionRepository
 import app.aniverse.local.domain.repository.InstallFailure
 import app.aniverse.local.domain.repository.InstallOutcome
 import app.aniverse.local.domain.repository.RepoRepository
-import app.aniverse.local.domain.repository.UpdateFailureItem
 import app.aniverse.local.domain.repository.UpdateProgress
 import app.aniverse.local.ui.components.AddRepositoryDialog
+import app.aniverse.local.ui.components.AniGroup
+import app.aniverse.local.ui.components.AniTopBar
 import app.aniverse.local.ui.components.Badge
 import app.aniverse.local.ui.components.EmptyState
 import app.aniverse.local.ui.components.LoadingState
+import app.aniverse.local.ui.components.PillButton
+import app.aniverse.local.ui.components.PillStyle
 import app.aniverse.local.ui.components.SectionHeader
 import coil.compose.AsyncImage
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -255,7 +257,6 @@ class ExtensionsViewModel @Inject constructor(
     fun dismissUpdateReport() = _state.update { it.copy(updateReport = null) }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExtensionsScreen(
     onOpenRepositories: () -> Unit,
@@ -267,7 +268,6 @@ fun ExtensionsScreen(
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     var adding by remember { mutableStateOf(false) }
-    var justAdded by remember { mutableStateOf<Long?>(null) }
     var trustPrompt by remember { mutableStateOf<Pair<Long, String>?>(null) }
 
     LaunchedEffect(state.message) {
@@ -277,84 +277,99 @@ fun ExtensionsScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Extensions") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
-                actions = {
-                    TextButton(onClick = onOpenRepositories) { Text("Repositories") }
-                    IconButton(onClick = { adding = true }) { Icon(Icons.Default.Add, contentDescription = "Add repository") }
-                },
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        when {
-            !state.loaded -> LoadingState(Modifier.padding(padding))
-            state.installed.isEmpty() && state.available.isEmpty() -> EmptyState(
-                title = "No extensions yet",
-                message = "Add an extension repository by pasting its index URL, then install a source.",
-                actionLabel = "Add repository",
-                onAction = { adding = true },
-                modifier = Modifier.padding(padding),
-            )
-            else -> LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(bottom = 32.dp),
-            ) {
-                item {
-                    SectionHeader(
-                        title = "Installed (${state.installed.size})",
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
+    Column(Modifier.fillMaxSize()) {
+        AniTopBar(
+            title = "Extensions",
+            onBack = onBack,
+            actions = {
+                TextButton(onClick = onOpenRepositories) { Text("Repositories") }
+                IconButton(onClick = { adding = true }) {
+                    Icon(Icons.Outlined.Add, contentDescription = "Add repository")
                 }
-                items(state.installed, key = { it.pkg }) { extension ->
-                    InstalledRow(
-                        extension = extension,
-                        busy = state.busyPkg == extension.pkg,
-                        progress = state.progress,
-                        onEnabled = { enabled -> viewModel.setEnabled(extension.pkg, enabled) },
-                        onNsfw = { nsfw -> viewModel.setNsfw(extension.pkg, nsfw) },
-                        onUpdate = { viewModel.update(extension.pkg) },
-                        onOpen = { viewModel.open(extension.pkg, onOpenSource) },
-                        onUninstall = {
-                            val intent = android.content.Intent(android.content.Intent.ACTION_DELETE, android.net.Uri.parse("package:${extension.pkg}"))
-                            runCatching { context.startActivity(intent) }
-                            viewModel.uninstall(extension.pkg)
-                        },
-                    )
-                }
-                state.available.forEach { repo ->
-                    item(key = "repo-${repo.repoId}") {
+            },
+        )
+
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                !state.loaded -> LoadingState()
+                state.installed.isEmpty() && state.available.isEmpty() -> EmptyState(
+                    title = "No extensions yet",
+                    message = "Add an extension repository by pasting its index URL, then install a source.",
+                    actionLabel = "Add repository",
+                    onAction = { adding = true },
+                )
+
+                else -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    item(key = "installedHeader") {
                         SectionHeader(
-                            title = repo.repoName,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                            actionLabel = if (repo.updateCount > 0) "Update all (${repo.updateCount})" else null,
-                            onAction = if (repo.updateCount > 0) ({ viewModel.updateAll() }) else null,
+                            title = "Installed",
+                            subtitle = "${state.installed.size} extension(s) · ${state.updateCount} update(s) available",
+                            modifier = Modifier.padding(top = 6.dp),
                         )
-                        if (!repo.trusted) {
+                    }
+                    if (state.installed.isEmpty()) {
+                        item(key = "noInstalled") {
                             Text(
-                                "Untrusted repository - installs need an extra confirmation and are never auto-updated.",
-                                style = MaterialTheme.typography.labelSmall,
+                                "Nothing installed yet. Pick a source from a repository below.",
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = 20.dp),
                             )
                         }
                     }
-                    items(repo.extensions, key = { "${repo.repoId}-${it.pkg}" }) { extension ->
-                        AvailableRow(
+                    items(state.installed, key = { it.pkg }) { extension ->
+                        InstalledCard(
                             extension = extension,
-                            trusted = repo.trusted,
-                            installedVersionCode = state.installed.firstOrNull { it.pkg == extension.pkg }?.versionCode ?: 0,
                             busy = state.busyPkg == extension.pkg,
                             progress = state.progress,
-                            onInstall = { viewModel.install(extension.pkg, repo.repoId) },
+                            onEnabled = { enabled -> viewModel.setEnabled(extension.pkg, enabled) },
+                            onNsfw = { nsfw -> viewModel.setNsfw(extension.pkg, nsfw) },
                             onUpdate = { viewModel.update(extension.pkg) },
+                            onOpen = { viewModel.open(extension.pkg, onOpenSource) },
+                            onUninstall = {
+                                val intent = android.content.Intent(
+                                    android.content.Intent.ACTION_DELETE,
+                                    android.net.Uri.parse("package:${extension.pkg}"),
+                                )
+                                runCatching { context.startActivity(intent) }
+                                viewModel.uninstall(extension.pkg)
+                            },
                         )
+                    }
+
+                    state.available.forEach { repo ->
+                        item(key = "repo-${repo.repoId}") {
+                            SectionHeader(
+                                title = repo.repoName,
+                                subtitle = "${repo.extensions.size} available" + if (repo.trusted) "" else " · untrusted",
+                                actionLabel = if (repo.updateCount > 0) "Update all (${repo.updateCount})" else null,
+                                onAction = if (repo.updateCount > 0) ({ viewModel.updateAll() }) else null,
+                                modifier = Modifier.padding(top = 16.dp),
+                            )
+                        }
+                        items(repo.extensions, key = { "${repo.repoId}-${it.pkg}" }) { extension ->
+                            AvailableCard(
+                                extension = extension,
+                                trusted = repo.trusted,
+                                installedVersionCode = state.installed.firstOrNull { it.pkg == extension.pkg }?.versionCode ?: 0,
+                                busy = state.busyPkg == extension.pkg,
+                                progress = state.progress,
+                                onInstall = { viewModel.install(extension.pkg, repo.repoId) },
+                                onUpdate = { viewModel.update(extension.pkg) },
+                            )
+                        }
                     }
                 }
             }
+
+            SnackbarHost(
+                hostState = snackbar,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+            )
         }
     }
 
@@ -375,9 +390,11 @@ fun ExtensionsScreen(
             title = { Text("Trust $name?") },
             text = { Text("Extensions are third-party code. They can fetch whatever they want from the internet while you use them. Only add repositories you trust.") },
             confirmButton = {
-                Button(onClick = { viewModel.confirmTrust(repoId, true); trustPrompt = null }) { Text("I understand, trust it") }
+                PillButton("I understand, trust it", { viewModel.confirmTrust(repoId, true); trustPrompt = null })
             },
-            dismissButton = { TextButton(onClick = { viewModel.confirmTrust(repoId, false); trustPrompt = null }) { Text("Keep untrusted") } },
+            dismissButton = {
+                TextButton(onClick = { viewModel.confirmTrust(repoId, false); trustPrompt = null }) { Text("Keep untrusted") }
+            },
         )
     }
 
@@ -399,7 +416,7 @@ fun ExtensionsScreen(
                     }
                 }
             },
-            confirmButton = { Button(onClick = { viewModel.confirmPending(true) }) { Text("Install anyway") } },
+            confirmButton = { PillButton("Install anyway", { viewModel.confirmPending(true) }) },
             dismissButton = { TextButton(onClick = { viewModel.confirmPending(false) }) { Text("Cancel") } },
         )
     }
@@ -409,7 +426,7 @@ fun ExtensionsScreen(
             onDismissRequest = viewModel::dismissUpdateReport,
             title = { Text("Updates finished") },
             text = { Text(report) },
-            confirmButton = { Button(onClick = viewModel::dismissUpdateReport) { Text("OK") } },
+            confirmButton = { PillButton("OK", viewModel::dismissUpdateReport) },
         )
     }
 }
@@ -419,20 +436,25 @@ private fun ExtensionIcon(iconUrl: String?, name: String) {
     Box(
         Modifier
             .size(44.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.primaryContainer),
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
         if (iconUrl != null) {
-            AsyncImage(model = iconUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            AsyncImage(
+                model = iconUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
         } else {
-            Text(name.take(1).uppercase(), color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text(name.take(1).uppercase(), style = MaterialTheme.typography.titleMedium)
         }
     }
 }
 
 @Composable
-private fun InstalledRow(
+private fun InstalledCard(
     extension: InstalledExtension,
     busy: Boolean,
     progress: Float,
@@ -442,42 +464,101 @@ private fun InstalledRow(
     onOpen: () -> Unit,
     onUninstall: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ExtensionIcon(extension.iconUrl, extension.name)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(extension.name, style = MaterialTheme.typography.titleMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("v${extension.versionName}", style = MaterialTheme.typography.labelSmall)
-                    Text(extension.lang.uppercase(), style = MaterialTheme.typography.labelSmall)
-                    Badge(if (extension.trusted) "Trusted" else "Untrusted")
-                    if (extension.nsfw) Badge("NSFW", container = MaterialTheme.colorScheme.errorContainer, content = MaterialTheme.colorScheme.onErrorContainer)
+    var menu by remember { mutableStateOf(false) }
+    AniGroup(Modifier.padding(horizontal = 20.dp)) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ExtensionIcon(extension.iconUrl, extension.name)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        extension.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "v${extension.versionName} · ${extension.lang.uppercase()}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (!extension.trusted) Badge("Untrusted")
+                        if (extension.nsfw) {
+                            Badge(
+                                "NSFW",
+                                container = MaterialTheme.colorScheme.errorContainer,
+                                content = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        }
+                        if (extension.hasUpdate) {
+                            Badge(
+                                "Update",
+                                container = MaterialTheme.colorScheme.primary,
+                                content = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
+                    }
                 }
-                extension.disabledReason?.let { reason ->
-                    Text(reason, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                Switch(checked = extension.enabled, onCheckedChange = onEnabled)
+            }
+
+            if (busy) {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                )
+            }
+
+            extension.disabledReason?.let { reason ->
+                Spacer(Modifier.height(6.dp))
+                Text(reason, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "NSFW",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(6.dp))
+                Switch(checked = extension.nsfw, onCheckedChange = onNsfw)
+                Spacer(Modifier.weight(1f))
+                PillButton(
+                    text = if (extension.enabled) "Open" else "Enable",
+                    onClick = { if (extension.enabled) onOpen() else onEnabled(true) },
+                    style = PillStyle.Tonal,
+                    icon = if (extension.enabled) Icons.Outlined.PlayArrow else null,
+                )
+                Box {
+                    IconButton(onClick = { menu = true }) {
+                        Icon(Icons.Outlined.MoreVert, contentDescription = "More options")
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        if (extension.hasUpdate) {
+                            DropdownMenuItem(
+                                text = { Text("Update to ${extension.latestVersionName}") },
+                                onClick = { menu = false; onUpdate() },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Uninstall") },
+                            onClick = { menu = false; onUninstall() },
+                        )
+                    }
                 }
             }
-            Switch(checked = extension.enabled, onCheckedChange = onEnabled)
-        }
-        if (busy) {
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("NSFW", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(end = 4.dp))
-            Switch(checked = extension.nsfw, onCheckedChange = onNsfw)
-            Spacer(Modifier.weight(1f))
-            if (extension.hasUpdate) {
-                Button(onClick = onUpdate, enabled = !busy) { Text("Update") }
-            }
-            TextButton(onClick = onOpen) { Text("Open") }
-            TextButton(onClick = onUninstall) { Text("Uninstall") }
         }
     }
 }
 
 @Composable
-private fun AvailableRow(
+private fun AvailableCard(
     extension: RepoExtension,
     trusted: Boolean,
     installedVersionCode: Int,
@@ -488,30 +569,49 @@ private fun AvailableRow(
 ) {
     val installed = installedVersionCode > 0
     val updateAvailable = installed && extension.versionCode > installedVersionCode
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ExtensionIcon(extension.iconUrl, extension.name)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(extension.name, style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    "v${extension.versionName} · ${extension.lang.uppercase()}" + if (!trusted) " · untrusted" else "",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                extension.description?.let { description ->
-                    Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    AniGroup(Modifier.padding(horizontal = 20.dp)) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ExtensionIcon(extension.iconUrl, extension.name)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        extension.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        "v${extension.versionName} · ${extension.lang.uppercase()}" + if (trusted) "" else " · untrusted",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                when {
+                    busy -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                    updateAvailable -> PillButton("Update", onUpdate)
+                    installed -> PillButton("Reinstall", onInstall, style = PillStyle.Outlined)
+                    else -> PillButton("Install", onInstall, style = PillStyle.Tonal)
                 }
             }
-            when {
-                busy -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                updateAvailable -> Button(onClick = onUpdate) { Text("Update") }
-                installed -> OutlinedButton(onClick = onInstall) { Text("Reinstall") }
-                else -> Button(onClick = onInstall) { Text("Install") }
+
+            extension.description?.takeIf { it.isNotBlank() }?.let { description ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-        }
-        if (busy) {
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+
+            if (busy) {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                )
+            }
         }
     }
 }

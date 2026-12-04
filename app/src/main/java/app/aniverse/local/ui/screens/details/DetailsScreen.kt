@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -95,6 +96,7 @@ import app.aniverse.local.ui.components.PosterRow
 import app.aniverse.local.ui.components.SegmentedToggle
 import app.aniverse.local.ui.components.StatusChip
 import app.aniverse.local.ui.theme.contrastOn
+import app.aniverse.source.runtime.EpisodeDiagnostics
 import coil.imageLoader
 import coil.request.ImageRequest
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -125,6 +127,7 @@ class DetailsViewModel @Inject constructor(
         val resumeEpisodeId: Long? = null,
         val error: String? = null,
         val episodeError: String? = null,
+        val episodeDiagnostic: String? = null,
         val grid: Boolean = false,
         val message: String? = null,
         val tab: Int = 0,
@@ -181,6 +184,11 @@ class DetailsViewModel @Inject constructor(
                 if (cached.isEmpty()) episodeError = error.userMessage()
                 cached
             }
+            val diagnostic = if (episodes.isEmpty()) {
+                EpisodeDiagnostics.last(detailed.sourceId, detailed.remoteId)
+            } else {
+                null
+            }
             val resume = episodes.firstOrNull { it.positionMs > 0L && it.durationMs > 0L && !it.watched }?.id
                 ?: episodes.firstOrNull { !it.watched }?.id
             val inLibrary = runCatching { libraryRepository.isInLibrary(detailed) }.getOrDefault(false)
@@ -190,6 +198,7 @@ class DetailsViewModel @Inject constructor(
                     series = detailed.copy(inLibrary = inLibrary),
                     episodes = episodes,
                     episodeError = episodeError,
+                    episodeDiagnostic = diagnostic,
                     resumeEpisodeId = resume,
                     error = null,
                 )
@@ -369,23 +378,35 @@ fun DetailsScreen(
                     if (state.episodes.isEmpty()) {
                         item(key = "noEpisodes") {
                             val episodeError = state.episodeError
-                            if (episodeError != null) {
-                                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
-                                    Text(
-                                        "Couldn't load the episode list",
-                                        style = MaterialTheme.typography.titleMedium,
-                                    )
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        episodeError,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Spacer(Modifier.height(12.dp))
-                                    PillButton("Try again", viewModel::load, style = PillStyle.Outlined)
+                            val diagnostic = state.episodeDiagnostic
+                            Column(Modifier.fillMaxWidth()) {
+                                if (episodeError != null) {
+                                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
+                                        Text(
+                                            "Couldn't load the episode list",
+                                            style = MaterialTheme.typography.titleMedium,
+                                        )
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            episodeError,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Spacer(Modifier.height(12.dp))
+                                        PillButton("Try again", viewModel::load, style = PillStyle.Outlined)
+                                    }
+                                } else {
+                                    EmptyState(title = "No episodes", message = "This source returned no episodes for this series.")
                                 }
-                            } else {
-                                EmptyState(title = "No episodes", message = "This source returned no episodes for this series.")
+                                if (diagnostic != null) {
+                                    Text(
+                                        "Source trace: $diagnostic",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                                    )
+                                }
                             }
                         }
                     } else if (state.grid) {

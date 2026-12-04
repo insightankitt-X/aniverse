@@ -21,6 +21,7 @@ import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video as AniyomiVideo
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import keiyoushi.annotation.AnimiruOnly
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -30,6 +31,7 @@ import kotlinx.coroutines.CancellationException
  * `getFilterList()` with the ones the app hands back to `getSearchAnime()`, so the adapter keeps
  * the extension's own filter instances and only copies the state across.
  */
+@OptIn(AnimiruOnly::class)
 internal class AniyomiSourceAdapter(
     private val delegate: AnimeSource,
 ) : Source {

@@ -73,40 +73,68 @@ internal class AniyomiSourceAdapter(
 
     override suspend fun getEpisodes(series: RemoteSeries): List<RemoteEpisode> {
         val anime = series.toSAnime(initialized = true)
+        val trace = StringBuilder()
+
+        fun flush() = EpisodeDiagnostics.record(delegate.id, series.remoteId, trace.toString().trim())
+
         val direct = try {
-            delegate.getEpisodeList(anime)
+            delegate.getEpisodeList(anime).also { trace.append("getEpisodeList=").append(it.size).append(' ') }
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
-            if (!e.isUnsupportedHook()) throw e
+            if (!e.isUnsupportedHook()) {
+                trace.append("getEpisodeList=failed(").append(e.shortReason()).append(") ")
+                flush()
+                throw e
+            }
+            trace.append("getEpisodeList=unsupported ")
             emptyList()
         }
-        if (direct.isNotEmpty()) return direct.map { it.toRemoteEpisode() }
+        if (direct.isNotEmpty()) {
+            flush()
+            return direct.map { it.toRemoteEpisode() }
+        }
 
         // extensions-lib 16 sources expose the list through the combined update call; the legacy
         // entry point either throws or returns an empty list for them.
         val combined = try {
-            delegate.getAnimeEpisodeUpdate(anime, emptyList(), fetchDetails = false, fetchEpisodes = true).episodes
+            delegate.getAnimeEpisodeUpdate(anime, emptyList(), fetchDetails = false, fetchEpisodes = true)
+                .episodes
+                .also { trace.append("episodeUpdate=").append(it.size).append(' ') }
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
-            if (!e.isUnsupportedHook()) throw e
+            if (!e.isUnsupportedHook()) {
+                trace.append("episodeUpdate=failed(").append(e.shortReason()).append(") ")
+                flush()
+                throw e
+            }
+            trace.append("episodeUpdate=unsupported ")
             emptyList()
         }
-        if (combined.isNotEmpty()) return combined.map { it.toRemoteEpisode() }
+        if (combined.isNotEmpty()) {
+            flush()
+            return combined.map { it.toRemoteEpisode() }
+        }
 
-        return seasonEpisodes(anime).map { it.toRemoteEpisode() }
+        val fromSeasons = seasonEpisodes(anime, trace)
+        flush()
+        return fromSeasons.map { it.toRemoteEpisode() }
     }
 
     /** Season-based sources publish their episodes per season instead of on the series. */
-    private suspend fun seasonEpisodes(anime: SAnime): List<SEpisode> {
+    private suspend fun seasonEpisodes(anime: SAnime, trace: StringBuilder): List<SEpisode> {
         val seasons = try {
-            delegate.getSeasonList(anime)
+            delegate.getSeasonList(anime).also { trace.append("seasons=").append(it.size).append(' ') }
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
-            if (!e.isUnsupportedHook()) throw e
+            if (!e.isUnsupportedHook()) {
+                trace.append("seasons=failed(").append(e.shortReason()).append(") ")
+                return emptyList()
+            }
+            trace.append("seasons=unsupported ")
             return emptyList()
         }
         if (seasons.isEmpty()) return emptyList()
-        return seasons.flatMap { season ->
+        val flattened = seasons.flatMap { season ->
             val direct = try {
                 delegate.getEpisodeList(season)
             } catch (e: Throwable) {
@@ -125,6 +153,8 @@ internal class AniyomiSourceAdapter(
                 }
             }
         }
+        trace.append("seasonEpisodes=").append(flattened.size).append(' ')
+        return flattened
     }
 
     override suspend fun getVideoList(episode: RemoteEpisode): List<ApiVideo> {
@@ -364,6 +394,10 @@ private fun Throwable.isUnsupportedHook(): Boolean =
         this is NotImplementedError ||
         this is AbstractMethodError ||
         this is NoSuchMethodError
+
+/** Short, log-safe reason for the episode trace; URLs are not included. */
+private fun Throwable.shortReason(): String =
+    (message ?: this::class.java.simpleName).take(80)
 
 /** Parsers usually leave `url` and the thumbnail untouched; keep the values the app already had. */
 private fun SAnime.withFallbackFrom(input: SAnime): SAnime = apply {

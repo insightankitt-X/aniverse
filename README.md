@@ -22,7 +22,7 @@ A local-first Android anime client built with Kotlin and Jetpack Compose. There 
 ## Requirements to build
 
 - JDK 17
-- Android SDK Platform 35 and build tools for AGP 8.7.2
+- Android SDK Platform 36 and build tools 36.0.0: `okhttp-android` 5.4.0 requires `compileSdk 36`. Platform 35 stays installed for the `targetSdk 35` path (AGP 8.7.2).
 - Gradle 8.10.2 or newer. The wrapper properties are committed but `gradle/wrapper/gradle-wrapper.jar` is intentionally not, so run `gradle wrapper` once or open the project in Android Studio.
 
 ```bash

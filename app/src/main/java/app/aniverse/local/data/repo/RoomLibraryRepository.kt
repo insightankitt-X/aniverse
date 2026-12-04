@@ -14,6 +14,7 @@ import app.aniverse.local.data.source.SourceRegistry
 import app.aniverse.local.data.source.userMessage
 import app.aniverse.local.data.toDomain
 import app.aniverse.local.data.toEntity
+import app.aniverse.local.data.toRemoteSeries
 import app.aniverse.local.domain.model.Category
 import app.aniverse.local.domain.model.Episode
 import app.aniverse.local.domain.model.Series
@@ -22,7 +23,6 @@ import app.aniverse.local.domain.model.UpdateItem
 import app.aniverse.local.domain.repository.LibraryRefreshReport
 import app.aniverse.local.domain.repository.LibraryRepository
 import app.aniverse.local.domain.model.UpdateFailure
-import app.aniverse.source.api.RemoteSeries
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -167,8 +167,7 @@ class RoomLibraryRepository @Inject constructor(
                 return@forEachIndexed
             }
             try {
-                val remote = RemoteSeries(remoteId = entity.remoteId, title = entity.title, url = entity.url)
-                val discovered = episodeStore.storeAndFindNew(entity.id, handle.source.getEpisodes(remote))
+                val discovered = episodeStore.storeAndFindNew(entity.id, handle.source.getEpisodes(entity.toDomain().toRemoteSeries()))
                 val now = System.currentTimeMillis()
                 discovered.forEach { episode ->
                     updateDao.insert(UpdateEntryEntity(seriesId = entity.id, episodeId = episode.id, discoveredAt = now))
@@ -195,7 +194,7 @@ class RoomLibraryRepository @Inject constructor(
             val entity = seriesDao.find(series.sourcePkg, series.sourceId, series.remoteId)
                 ?: seriesDao.byId(seriesDao.insert(series.toEntity())).let { seriesDao.find(series.sourcePkg, series.sourceId, series.remoteId) }
             val seriesId = entity?.id ?: return Result.failure(IllegalStateException("This series could not be saved locally"))
-            val stored = episodeStore.store(seriesId, handle.source.getEpisodes(RemoteSeries(series.remoteId, series.title, series.url)))
+            val stored = episodeStore.store(seriesId, handle.source.getEpisodes(series.toRemoteSeries()))
             val progress = progressDao.forSeries(seriesId).associateBy { it.episodeId }
             Result.success(stored.map { it.toDomain(progress = progress[it.id]) })
         } catch (e: CancellationException) {

@@ -21,6 +21,7 @@ import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video as AniyomiVideo
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import kotlinx.coroutines.CancellationException
 
 /**
  * Presents an Aniyomi `AnimeSource` to AniVerse's UI through the app's own [Source] contract.
@@ -55,11 +56,74 @@ internal class AniyomiSourceAdapter(
         return source.getSearchAnime(page, query, applyFilters(filters)).toSeriesPage()
     }
 
-    override suspend fun getDetails(series: RemoteSeries): RemoteSeries =
-        delegate.getAnimeDetails(series.toSAnime()).toRemoteSeries()
+    override suspend fun getDetails(series: RemoteSeries): RemoteSeries {
+        val anime = series.toSAnime()
+        val detailed = try {
+            delegate.getAnimeDetails(anime)
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            if (!e.isUnsupportedHook()) throw e
+            // extensions-lib sources answer details through the combined call only.
+            delegate.getAnimeEpisodeUpdate(anime, emptyList(), fetchDetails = true, fetchEpisodes = false).anime
+        }
+        return detailed.withFallbackFrom(anime).toRemoteSeries()
+    }
 
-    override suspend fun getEpisodes(series: RemoteSeries): List<RemoteEpisode> =
-        delegate.getEpisodeList(series.toSAnime(initialized = true)).map { it.toRemoteEpisode() }
+    override suspend fun getEpisodes(series: RemoteSeries): List<RemoteEpisode> {
+        val anime = series.toSAnime(initialized = true)
+        val direct = try {
+            delegate.getEpisodeList(anime)
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            if (!e.isUnsupportedHook()) throw e
+            emptyList()
+        }
+        if (direct.isNotEmpty()) return direct.map { it.toRemoteEpisode() }
+
+        // extensions-lib 16 sources expose the list through the combined update call; the legacy
+        // entry point either throws or returns an empty list for them.
+        val combined = try {
+            delegate.getAnimeEpisodeUpdate(anime, emptyList(), fetchDetails = false, fetchEpisodes = true).episodes
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            if (!e.isUnsupportedHook()) throw e
+            emptyList()
+        }
+        if (combined.isNotEmpty()) return combined.map { it.toRemoteEpisode() }
+
+        return seasonEpisodes(anime).map { it.toRemoteEpisode() }
+    }
+
+    /** Season-based sources publish their episodes per season instead of on the series. */
+    private suspend fun seasonEpisodes(anime: SAnime): List<SEpisode> {
+        val seasons = try {
+            delegate.getSeasonList(anime)
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            if (!e.isUnsupportedHook()) throw e
+            return emptyList()
+        }
+        if (seasons.isEmpty()) return emptyList()
+        return seasons.flatMap { season ->
+            val direct = try {
+                delegate.getEpisodeList(season)
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
+                if (!e.isUnsupportedHook()) throw e
+                emptyList()
+            }
+            if (direct.isNotEmpty()) {
+                direct
+            } else {
+                try {
+                    delegate.getAnimeEpisodeUpdate(season, emptyList(), fetchDetails = false, fetchEpisodes = true).episodes
+                } catch (e: Throwable) {
+                    if (e is CancellationException) throw e
+                    emptyList()
+                }
+            }
+        }
+    }
 
     override suspend fun getVideoList(episode: RemoteEpisode): List<ApiVideo> {
         val target = episode.toSEpisode()
@@ -287,6 +351,27 @@ private fun SeriesStatus.toAniyomiStatus(): Int = when (this) {
     SeriesStatus.CANCELLED -> SAnime.CANCELLED
     SeriesStatus.ON_HIATUS -> SAnime.ON_HIATUS
     SeriesStatus.UNKNOWN -> SAnime.UNKNOWN
+}
+
+/**
+ * True when the extension simply does not implement a hook. That is normal: every hook is declared
+ * with a throwing default and a source only overrides what the site supports.
+ */
+private fun Throwable.isUnsupportedHook(): Boolean =
+    this is UnsupportedOperationException ||
+        this is NotImplementedError ||
+        this is AbstractMethodError ||
+        this is NoSuchMethodError
+
+/** Parsers usually leave `url` and the thumbnail untouched; keep the values the app already had. */
+private fun SAnime.withFallbackFrom(input: SAnime): SAnime = apply {
+    if (runCatching { url }.getOrNull().isNullOrBlank()) {
+        url = runCatching { input.url }.getOrNull().orEmpty()
+    }
+    if (runCatching { title }.getOrNull().isNullOrBlank()) {
+        title = runCatching { input.title }.getOrNull().orEmpty()
+    }
+    if (thumbnail_url.isNullOrBlank()) thumbnail_url = input.thumbnail_url
 }
 
 private fun Int.toSeriesStatus(): SeriesStatus = when (this) {

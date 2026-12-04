@@ -46,6 +46,33 @@ fun RemoteSeries.toDomain(sourcePkg: String, sourceId: Long): Series = Series(
     artist = artist,
 )
 
+fun DomainStatus.toRemote(): RemoteStatus = when (this) {
+    DomainStatus.ONGOING -> RemoteStatus.ONGOING
+    DomainStatus.COMPLETED -> RemoteStatus.COMPLETED
+    DomainStatus.LICENSED -> RemoteStatus.LICENSED
+    DomainStatus.PUBLISHING_FINISHED -> RemoteStatus.PUBLISHING_FINISHED
+    DomainStatus.CANCELLED -> RemoteStatus.CANCELLED
+    DomainStatus.ON_HIATUS -> RemoteStatus.ON_HIATUS
+    DomainStatus.UNKNOWN -> RemoteStatus.UNKNOWN
+}
+
+/**
+ * Rebuilds the source-side model from a stored series. Extensions read fields such as the URL, the
+ * status and the genres while they build episode requests, so the whole record is carried over.
+ */
+fun Series.toRemoteSeries(): RemoteSeries = RemoteSeries(
+    remoteId = remoteId,
+    title = title,
+    url = url,
+    thumbnailUrl = thumbnailUrl,
+    description = description,
+    genres = genres,
+    status = status.toRemote(),
+    author = author,
+    artist = artist,
+    initialized = true,
+)
+
 fun RemoteEpisode.toDomain(
     seriesId: Long,
     localId: Long = 0L,

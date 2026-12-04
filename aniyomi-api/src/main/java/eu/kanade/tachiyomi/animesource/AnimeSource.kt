@@ -12,6 +12,9 @@ import keiyoushi.annotation.AnimiruOnly
 
 /**
  * A basic interface for creating a source. It could be an online source, a local source, etc...
+ *
+ * Every hook keeps the extensions-lib default of throwing [UnsupportedOperationException] when a
+ * source does not implement it, and the host falls back to the combined update calls below.
  */
 interface AnimeSource {
 
@@ -32,7 +35,7 @@ interface AnimeSource {
      * @param anime the anime to update.
      * @return the updated anime.
      */
-    suspend fun getAnimeDetails(anime: SAnime): SAnime
+    suspend fun getAnimeDetails(anime: SAnime): SAnime = throw UnsupportedOperationException()
 
     /**
      * Get all the available episodes for an anime.
@@ -41,7 +44,7 @@ interface AnimeSource {
      * @param anime the anime to update.
      * @return the episodes for the anime.
      */
-    suspend fun getEpisodeList(anime: SAnime): List<SEpisode>
+    suspend fun getEpisodeList(anime: SAnime): List<SEpisode> = throw UnsupportedOperationException()
 
     /**
      * Get all the available seasons for an anime
@@ -50,7 +53,7 @@ interface AnimeSource {
      * @param anime the anime to fetch seasons for.
      * @return the anime list for the anime.
      */
-    suspend fun getSeasonList(anime: SAnime): List<SAnime>
+    suspend fun getSeasonList(anime: SAnime): List<SAnime> = throw UnsupportedOperationException()
 
     /**
      * Get the list of hoster for an episode.
@@ -59,7 +62,7 @@ interface AnimeSource {
      * @param episode the episode.
      * @return the hosters for the episode.
      */
-    suspend fun getHosterList(episode: SEpisode): List<Hoster>
+    suspend fun getHosterList(episode: SEpisode): List<Hoster> = throw IllegalStateException("Not used")
 
     /**
      * Get the list of videos for a hoster.
@@ -68,7 +71,7 @@ interface AnimeSource {
      * @param hoster the hoster.
      * @return the videos for the hoster.
      */
-    suspend fun getVideoList(hoster: Hoster): List<Video>
+    suspend fun getVideoList(hoster: Hoster): List<Video> = throw IllegalStateException("Not used")
 
     @AnimiruOnly
     suspend fun getAnimeEpisodeUpdate(

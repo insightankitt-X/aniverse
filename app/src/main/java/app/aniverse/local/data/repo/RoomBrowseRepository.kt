@@ -13,6 +13,7 @@ import app.aniverse.local.data.source.SourceUnavailableException
 import app.aniverse.local.data.source.userMessage
 import app.aniverse.local.data.toDomain
 import app.aniverse.local.data.toEntity
+import app.aniverse.local.data.toRemoteSeries
 import app.aniverse.local.domain.model.Episode
 import app.aniverse.local.domain.model.Series
 import app.aniverse.local.domain.model.SourceRef
@@ -115,9 +116,8 @@ class RoomBrowseRepository @Inject constructor(
         val handle = registry.handle(series.sourcePkg, series.sourceId)
             ?: return Result.failure(SourceUnavailableException("This source is unavailable. Re-enable its extension."))
         return try {
-            val remote = RemoteSeries(remoteId = series.remoteId, title = series.title, url = series.url)
             val seriesId = ensureSeriesRow(series)
-            val stored = episodeStore.store(seriesId, handle.source.getEpisodes(remote))
+            val stored = episodeStore.store(seriesId, handle.source.getEpisodes(series.toRemoteSeries()))
             val progress = progressDao.forSeries(seriesId).associateBy { it.episodeId }
             Result.success(stored.map { it.toDomain(progress = progress[it.id]) })
         } catch (e: CancellationException) {

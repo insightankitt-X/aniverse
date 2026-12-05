@@ -206,6 +206,7 @@ data class DownloadEntity(
     val bytesDownloaded: Long = 0L,
     val totalBytes: Long = 0L,
     val quality: String? = null,
+    val audioVariant: String? = null,
     val filePath: String? = null,
     val errorMessage: String? = null,
     val createdAt: Long = 0L,
@@ -242,4 +243,26 @@ data class UpdateEntryEntity(
     val episodeId: Long,
     val discoveredAt: Long,
     val seen: Boolean = false,
+)
+
+/**
+ * The audio variant the user last picked for a series. Kept separately from the global setting so
+ * a series that is only available dubbed does not change the default for every other series.
+ */
+@Entity(
+    tableName = "series_preferences",
+    foreignKeys = [
+        ForeignKey(
+            entity = SeriesEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["seriesId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class SeriesPreferenceEntity(
+    @PrimaryKey val seriesId: Long,
+    /** `AudioLanguage` name: SUB, DUB or RAW. UNKNOWN is never stored. */
+    val audioLanguage: String,
+    val updatedAt: Long = 0L,
 )

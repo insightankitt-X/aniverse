@@ -24,8 +24,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DownloadEntity::class,
         SourceCacheEntity::class,
         UpdateEntryEntity::class,
+        SeriesPreferenceEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -50,9 +51,11 @@ abstract class AniVerseDatabase : RoomDatabase() {
 
     abstract fun updateDao(): UpdateDao
 
+    abstract fun seriesPreferenceDao(): SeriesPreferenceDao
+
     companion object {
         const val NAME = "aniverse.db"
-        const val VERSION = 2
+        const val VERSION = 3
 
         /**
          * v1 shipped without repository error state, without the library-added timestamp and
@@ -70,6 +73,25 @@ abstract class AniVerseDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
+        /**
+         * v3 remembers a per-series Sub/Dub choice and which variant a download used. Both are
+         * additive: existing downloads simply have no variant recorded and existing series fall
+         * back to the global audio preference.
+         */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE downloads ADD COLUMN audioVariant TEXT")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS series_preferences (" +
+                        "seriesId INTEGER NOT NULL, " +
+                        "audioLanguage TEXT NOT NULL, " +
+                        "updatedAt INTEGER NOT NULL DEFAULT 0, " +
+                        "PRIMARY KEY(seriesId), " +
+                        "FOREIGN KEY(seriesId) REFERENCES series(id) ON UPDATE NO ACTION ON DELETE CASCADE)",
+                )
+            }
+        }
+
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
     }
 }

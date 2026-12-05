@@ -1,5 +1,6 @@
 package app.aniverse.local.data.repo
 
+import app.aniverse.local.data.AudioVariantDetector
 import app.aniverse.local.data.db.EpisodeDao
 import app.aniverse.local.data.db.ExtensionDao
 import app.aniverse.local.data.db.ProgressDao
@@ -18,8 +19,10 @@ import app.aniverse.local.domain.model.Episode
 import app.aniverse.local.domain.model.Series
 import app.aniverse.local.domain.model.SourceRef
 import app.aniverse.local.domain.repository.BrowseRepository
+import app.aniverse.local.domain.repository.PlayableAudioTrack
 import app.aniverse.local.domain.repository.PlayableSubtitle
 import app.aniverse.local.domain.repository.PlayableVideo
+import app.aniverse.local.domain.repository.SkipMarker
 import app.aniverse.local.domain.repository.SourcePage
 import app.aniverse.source.api.FilterList
 import app.aniverse.source.api.RemoteEpisode
@@ -146,6 +149,7 @@ class RoomBrowseRepository @Inject constructor(
                 uploadDate = episode.uploadDate,
             )
             val videos = handle.source.getVideoList(remoteEpisode).map { video ->
+                val trackTags = video.audioTracks.flatMap { listOf(it.lang, it.label.orEmpty()) }
                 PlayableVideo(
                     url = video.url,
                     quality = video.quality,
@@ -158,6 +162,25 @@ class RoomBrowseRepository @Inject constructor(
                             label = subtitle.label ?: subtitle.lang,
                             embedded = subtitle.embedded,
                         )
+                    },
+                    audioTracks = video.audioTracks.map { track ->
+                        PlayableAudioTrack(
+                            url = track.url,
+                            lang = track.lang,
+                            label = track.label ?: track.lang,
+                            embedded = track.embedded,
+                        )
+                    },
+                    audio = AudioVariantDetector.detect(
+                        seriesTitle = series.title,
+                        episodeName = episode.name,
+                        videoTitle = video.quality,
+                        audioTrackTags = trackTags,
+                        extensionHint = video.audioVariant,
+                    ),
+                    preferred = video.preferred,
+                    timestamps = video.timestamps.map { stamp ->
+                        SkipMarker(stamp.startMs, stamp.endMs, stamp.name, stamp.kind)
                     },
                 )
             }

@@ -1,6 +1,8 @@
 package app.aniverse.local.domain.repository
 
 import android.net.Uri
+import app.aniverse.local.domain.model.AudioLanguage
+import app.aniverse.local.domain.model.AudioVariant
 import app.aniverse.local.domain.model.Category
 import app.aniverse.local.domain.model.ContinueWatchingItem
 import app.aniverse.local.domain.model.DownloadGroup
@@ -155,12 +157,31 @@ data class PlayableSubtitle(
     val embedded: Boolean,
 )
 
+data class PlayableAudioTrack(
+    val url: String,
+    val lang: String,
+    val label: String,
+    val embedded: Boolean,
+)
+
+/** A chapter-like marker from the source, already in milliseconds. */
+data class SkipMarker(
+    val startMs: Long,
+    val endMs: Long,
+    val name: String,
+    val kind: String,
+)
+
 data class PlayableVideo(
     val url: String,
     val quality: String,
     val kind: String,
     val headers: Map<String, String>,
     val subtitles: List<PlayableSubtitle>,
+    val audioTracks: List<PlayableAudioTrack> = emptyList(),
+    val audio: AudioVariant = AudioVariant(),
+    val preferred: Boolean = false,
+    val timestamps: List<SkipMarker> = emptyList(),
 )
 
 interface BrowseRepository {
@@ -279,7 +300,7 @@ interface DownloadRepository {
 
     fun observeStorage(): Flow<StorageSummary>
 
-    suspend fun enqueue(series: Series, episode: Episode, quality: String?): Boolean
+    suspend fun enqueue(series: Series, episode: Episode, quality: String?, audioVariant: String? = null): Boolean
 
     suspend fun pause(episodeId: Long)
 
@@ -313,7 +334,7 @@ interface BackupRepository {
 
     suspend fun preview(source: Uri): Result<BackupPreview>
 
-    suspend fun import(source: Uri, mode: ImportMode): Result<BackupReport>
+    suspend fun `import`(source: Uri, mode: ImportMode): Result<BackupReport>
 }
 
 data class BackupPreview(

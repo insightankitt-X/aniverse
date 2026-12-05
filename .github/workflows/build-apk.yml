@@ -38,50 +38,54 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # android-36 is needed because okhttp-android 5.4.0 requires minCompileSdk 36.
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-35 platforms;android-36 build-tools;35.0.0 build-tools;36.0.0'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 platforms;android-36 build-tools;36.0.0'
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
 
-      - name: Verify palette contrast
+      - name: Run unit tests
         run: |
           set -o pipefail
-          gradle :app:testDebugUnitTest --tests "app.aniverse.local.ThemeContrastTest" --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
+          gradle :app:testDebugUnitTest --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
 
       - name: Build APK
         run: |
           set -o pipefail
-          gradle :app:assembleDebug --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
+          gradle :app:assembleDebug --console=plain 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
-      # The debug APK is not shrunk, so it cannot catch R8 removing members that
-      # extensions reflectively link against. Building the minified variant here keeps
-      # the ProGuard keep rules honest.
-      - name: Assemble minified release APK
+      # Minified, non-debuggable, debug-signed: the build to judge smoothness with.
+      - name: Assemble benchmark APK
         run: |
           set -o pipefail
-          gradle :app:assembleRelease --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
+          gradle :app:assembleBenchmark --console=plain 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
       - name: Report build errors
         if: failure()
         run: |
           LOG="$RUNNER_TEMP/build.log"
           [ -f "$LOG" ] || exit 0
-          grep -a -A 6 -E '^e: |error:|FAILURE:|What went wrong|Execution failed|Could not (resolve|find|download)|Unresolved reference|Caused by:|> Task .*FAILED|issues were found when checking AAR metadata|requires (a )?newer|compiled against|R8:|Missing class' "$LOG" | head -n 40 | cut -c1-900 | while IFS= read -r line; do echo "::error::${line}"; done
+          grep -aE '^e: |error:|FAILURE:|What went wrong|Execution failed|Could not (resolve|find|download)|Unresolved reference|Caused by:|> Task .*FAILED' "$LOG" | head -n 40 | cut -c1-900 | while IFS= read -r line; do echo "::error::${line}"; done
 
-      - name: Upload APK
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: AniVerse-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-  # Tag builds also publish the APK as a Release asset, so the download does not
+      - name: Upload benchmark APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AniVerse-benchmark-apk
+          path: app/build/outputs/apk/benchmark/*.apk
+          if-no-files-found: error
+
+  # Tag builds also publish the APKs as Release assets, so the download does not
   # expire with the workflow artifact. Only this job needs write access.
   release:
     needs: build
@@ -91,10 +95,16 @@ jobs:
       contents: write
 
     steps:
-      - name: Download built APK
+      - name: Download debug APK
         uses: actions/download-artifact@v4
         with:
           name: AniVerse-debug-apk
+          path: dist
+
+      - name: Download benchmark APK
+        uses: actions/download-artifact@v4
+        with:
+          name: AniVerse-benchmark-apk
           path: dist
 
       - name: Publish GitHub Release

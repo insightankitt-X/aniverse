@@ -1,5 +1,6 @@
 package app.aniverse.source.runtime
 
+import app.aniverse.source.api.AudioTrack
 import app.aniverse.source.api.Filter
 import app.aniverse.source.api.FilterList
 import app.aniverse.source.api.RemoteEpisode
@@ -10,6 +11,7 @@ import app.aniverse.source.api.SeriesStatus
 import app.aniverse.source.api.Source
 import app.aniverse.source.api.SubtitleTrack
 import app.aniverse.source.api.TriState
+import app.aniverse.source.api.VideoTimestamp
 import app.aniverse.source.api.Video as ApiVideo
 import app.aniverse.source.api.VideoType
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
@@ -364,6 +366,17 @@ private fun AniyomiVideo.toApiVideo(): ApiVideo = ApiVideo(
         ?.filterValues { it.isNotBlank() }
         .orEmpty(),
     subtitles = subtitleTracks.map { SubtitleTrack(url = it.url, lang = it.lang) },
+    // Aniyomi exposes separate audio variants here; dropping them made sub/dub invisible.
+    audioTracks = audioTracks.map { AudioTrack(url = it.url, lang = it.lang) },
+    preferred = preferred,
+    timestamps = timestamps.map { stamp ->
+        VideoTimestamp(
+            startMs = (stamp.start * 1_000.0).toLong().coerceAtLeast(0L),
+            endMs = (stamp.end * 1_000.0).toLong().coerceAtLeast(0L),
+            name = stamp.name,
+            kind = stamp.type.name.lowercase(),
+        )
+    },
 )
 
 private fun videoTypeOf(url: String): VideoType {

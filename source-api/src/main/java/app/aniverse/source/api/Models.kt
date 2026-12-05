@@ -67,8 +67,37 @@ data class SubtitleTrack(
 )
 
 /**
+ * An audio track a source can offer. Aniomi exposes these as an external list; embedded
+ * container tracks are discovered by the player's track selector instead.
+ */
+@Serializable
+data class AudioTrack(
+    val url: String,
+    /** BCP-47-ish language tag, e.g. "ja" or "en". */
+    val lang: String,
+    val label: String? = null,
+    val embedded: Boolean = false,
+)
+
+/**
+ * A chapter-like marker supplied by the source (opening, ending, recap).
+ * Times are milliseconds so the app does not have to re-derive precision from Double seconds.
+ */
+@Serializable
+data class VideoTimestamp(
+    val startMs: Long,
+    val endMs: Long,
+    val name: String,
+    val kind: String = "other",
+)
+
+/**
  * A playable link. [headers] are required request headers (Referer, Origin, cookies used for
  * playback only) and are never logged or persisted.
+ *
+ * [audioVariant] is an optional hint from the extension ("sub", "dub", "raw"); the app also
+ * detects the variant from titles, hoster names and audio tracks, because most sources leave it
+ * unset. [preferred] is the extension's own ordering hint.
  */
 @Serializable
 data class Video(
@@ -77,4 +106,8 @@ data class Video(
     val type: VideoType,
     val headers: Map<String, String> = emptyMap(),
     val subtitles: List<SubtitleTrack> = emptyList(),
+    val audioTracks: List<AudioTrack> = emptyList(),
+    val audioVariant: String? = null,
+    val preferred: Boolean = false,
+    val timestamps: List<VideoTimestamp> = emptyList(),
 )

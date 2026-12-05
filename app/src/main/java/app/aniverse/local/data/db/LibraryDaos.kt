@@ -240,3 +240,15 @@ interface UpdateDao {
     @Query("DELETE FROM update_entries")
     suspend fun clear()
 }
+
+@Dao
+interface SeriesPreferenceDao {
+    @Query("SELECT * FROM series_preferences WHERE seriesId = :seriesId")
+    suspend fun bySeries(seriesId: Long): SeriesPreferenceEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(preference: SeriesPreferenceEntity)
+
+    @Query("DELETE FROM series_preferences WHERE seriesId = :seriesId")
+    suspend fun clear(seriesId: Long)
+}

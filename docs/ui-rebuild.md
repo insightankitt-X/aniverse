@@ -69,67 +69,6 @@ error/content swaps. Tabs use shared-axis transitions; lists key their items so 
 `LocalReduceMotion` and the in-app toggle disable entrance/press animations while keeping state
 changes instant.
 
-## Audio variants: Sub, Dub and Raw
-
-Extensions describe audio in incompatible ways, so the app normalises it once:
-
-- `domain/model/Models.kt` defines `AudioLanguage { SUB, DUB, RAW, UNKNOWN }` and
-  `AudioVariant(language, languageTag, evidence)`.
-- `data/AudioVariantDetector` decides the variant with a fixed priority: explicit audio-track tags,
-  then the extension's hint, then a whole-token keyword in the video/hoster title, then the episode
-  name, and only a `dub` suffix on the series title last. Matching is token-based, so "Subaru" is not
-  Sub and "Dubai" is not Dub.
-- `domain/VideoSelector` ranks links by audio tier first, then the extension's `preferred` flag, then
-  resolution, then https. A manual quality pick narrows the ranking but still never returns a link
-  whose audio obviously mismatches the choice.
-- The extension API (`source-api` `Video`) gained optional `audioTracks`, `audioVariant`, `preferred`
-  and `timestamps` fields. `AniyomiBridge` maps Aniyomi's `audioTracks`/`timestamps` into them, so
-  existing extensions keep working unchanged.
-
-Persistence:
-
-- Global preference: `Settings.preferredAudio` (`SUB`, `DUB`, `ASK`), `preferredSubtitleLanguage`
-  and `autoSubtitleWhenForeign`, stored through `SettingsCodec` in DataStore.
-- Per series: `series_preferences` table (schema v3, `MIGRATION_2_3`, no destructive fallback). The
-  player writes it whenever the viewer switches variant, and it wins over the global preference for
-  that series.
-- Downloads: `downloads.audioVariant` records the variant of the queued episode.
-
-Where the viewer sees it:
-
-- Player: a Sub / Dub / Raw chip row appears only when the source actually offered more than one
-  variant. Switching swaps the media item and keeps the playback position, then remembers the choice
-  for that series.
-- Downloads rows expose the recorded variant through `DownloadItem.audioVariant`.
-
-Not done yet (tracked, not faked): the Details Sub|Dub segmented toggle and the Settings picker for
-`preferredAudio` / subtitle language. Until those land, the global preference defaults to `ASK` and
-the variant is chosen by `VideoSelector` plus the remembered per-series choice, which the player can
-change at any time.
-
-## Player
-
-The player was rebuilt on one ExoPlayer per screen:
-
-- The player and its `OkHttpClient` (`PlayerHttpClient`) are created once, not per selected link.
-  `setMediaItem(item, position)` replaces the old rebuild-on-link-change flow, so switching
-  quality/variant keeps the position and reuses the connection pool and buffers.
-- `DefaultLoadControl` is tuned to 30 s / 120 s with 1 s/2 s start/rebuffer thresholds; a bounded
-  200 MB `SimpleCache` (`LeastRecentlyUsedCacheEvictor`) backs remote playback and is released when
-  the screen leaves.
-- `MappingTrackSelector` is the default; subtitle selection is applied through
-  `TrackSelectionParameters` (preferred text language, subtitles off, select undetermined), so the
-  viewer's subtitle preference survives a variant switch.
-- `AudioAttributes(USAGE_MEDIA, CONTENT_TYPE_MOVIE)` with audio focus, plus
-  `setHandleAudioBecomingNoisy(true)` for headphone unplug.
-- Gestures: double-tap left/right seeks ±10 s, long-press plays at 2x for four seconds, the left and
-  right 40 dp edges swipe brightness and volume with a percentage overlay, and a lock button hides
-  every control. PiP uses the activity's `supportsPictureInPicture` mode declared in the manifest.
-- Skip markers from `Video.timestamps` become a "Skip intro" button while the playhead is inside an
-  opening/intro marker.
-- Progress saves on the existing 5 s interval and on stop/back/dispose; the next-episode countdown is
-  unchanged.
-
 ## Data AniVerse does not have
 
 These elements are deliberately **absent**, not faked:
@@ -143,14 +82,26 @@ These elements are deliberately **absent**, not faked:
 - Accounts / profiles — there is no account system, so Profile only lists real destinations.
 - Plan to Watch / Completed / Favorites segments — library entries have no status field, so My List
   offers All, Watching (real continue-watching history) and Downloaded (completed local downloads).
-- A second audio stream muxed into the same media item — the extension API returns separate links or
-  audio-track metadata, not multiplexed tracks, so switching variant loads the matching link.
-- Background audio / MediaSessionService — not added, because the app still stops playback when the
-  player screen is left.
 
-## Verification status
+## Player
 
-Every change on `feat/anilab-hybrid` was made through the GitHub API without the Android SDK, so none
-of it has been compiled, unit-tested or seen on a device. The intended checks are
-`./gradlew :app:testDebugUnitTest` and `./gradlew :app:assembleBenchmark`; see `docs/perf-after.md`
-for the current status.
+The player is one `ExoPlayer` per screen, built once and kept in a `remember`: changing quality or
+Sub/Dub calls `setMediaItem(item, position)` on the same instance instead of constructing a second
+player, so the audio decoder and the buffer are not rebuilt on every switch. Media is fetched through
+the shared singleton `PlayerHttpClient`, wrapped in a 200 MB `SimpleCache` and a `DefaultLoadControl`
+tuned to 30 s minimum / 120 s maximum buffering.
+
+Sub/Dub: every link carries an `AudioVariant` from `AudioVariantDetector`; the variants the source
+actually offers become chips above the scrubber, and the choice is remembered per series in Room so
+the next episode opens on the same track. Quality and subtitle pickers are dropdown menus, subtitles
+respect the in-app size and background settings through `CaptionStyleCompat`, and language selection
+uses `TrackSelectionParameters`.
+
+Controls: double-tap left/right to seek 10 s, vertical drag on the left edge for brightness and on the
+right for volume, long-press for temporary 2x, source timestamps of kind opening/intro become a Skip
+button, a lock hides everything, and the PiP button enters picture-in-picture. Position is saved every
+five seconds and on exit, and the next episode auto-plays after a cancellable countdown.
+
+Verified: the module compiles and CI builds both the debug and the minified benchmark APKs. **Not
+verified:** no device or emulator was available, so none of this has been watched playing; the
+Sub/Dub chips in particular have never been seen on screen.

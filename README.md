@@ -35,6 +35,32 @@ gradle :app:testDebugUnitTest
 
 `minSdk` is 26. Release builds enable R8 and resource shrinking; see `app/proguard-rules.pro`.
 
+### Debug vs benchmark builds
+
+**Debug builds are slow by design.** Compose is not optimized and R8 is off, so the debug APK is for development and logs, not for judging fluidity. CI publishes both:
+
+- `AniVerse-debug-apk` — debuggable, unminified, slower
+- `AniVerse-benchmark-apk` — minified with R8, `isDebuggable = false`, debug-signed so it installs without a private keystore
+
+Judge smoothness **only** on the benchmark/release APK:
+
+```bash
+# debug-signed, release-like
+gradle :app:assembleBenchmark
+gradle :app:installBenchmark
+```
+
+### Baseline profile
+
+The app ships `profileinstaller`; the profile itself is generated on a device, never hand-written:
+
+```bash
+# physical API 28+ device, app installed
+gradle :baselineprofile:generateBaselineProfile
+```
+
+The generated `baseline-prof.txt` is written to `app/src/main/baselineProfiles/` and is then packaged by AGP. Until that file exists, startup has no profile-guided compilation. `:baselineprofile` also contains the six macrobenchmarks from `docs/perf-before.md`; see `docs/perf-after.md` for the commands that produce real numbers.
+
 ## Project layout
 
 ```
@@ -42,9 +68,10 @@ app/                UI (Compose + Material 3), Hilt wiring, Room, repositories, 
 source-api/         The public extension contract that third-party APKs compile against
 source-runtime/     Host side of the extension bridge: provider, class loader, protocol, guards
 aniyomi-api/        Host-side Aniyomi extension API (models, network, request helpers, filters)
+baselineprofile/    Baseline-profile generator and Macrobencmark scenarios (not shipped)
 ```
 
-Layering is `ui -> domain -> data`. Network DTOs never leave `data/`; the UI only sees domain models. Room schemas are exported to `app/schemas` on the first build and version 2 ships a real `MIGRATION_1_2` (no destructive fallback).
+Layering is `ui -> domain -> data`. Network DTOs never leave `data/`; the UI only sees domain models. Room schemas are exported to `app/schemas` on the first build and version 2 ships real migrations (no destructive fallback).
 
 ## Extension model
 
@@ -82,7 +109,7 @@ Plain versioned JSON (`BackupFile.CURRENT_VERSION = 1`) written to a document yo
 - Subtitles are side-loaded from tracks the source reports (WebVTT, SRT, SSA); styling options are limited to size and background.
 - Localisation is English only.
 - Aniyomi extensions run against extension-library generation 16. Torrent-based sources, manga extensions and per-source settings screens (`ConfigurableAnimeSource`) are not implemented: sources keep their default preferences (quality, mirrors, ...) and torrent playback is refused with a message.
-- No automated UI test coverage yet: the included tests cover version comparison, playback thresholds, index parsing and backup serialisation.
+- No automated UI test coverage: the included tests cover version comparison, playback thresholds, index parsing, backup serialisation, sub/dub detection and video selection.
 
 ## Tests
 
@@ -94,3 +121,6 @@ gradle :app:testDebugUnitTest
 - `ProgressThresholdTest` - continue-watching, watched and remaining-time rules
 - `RepoIndexParserTest` - bare and wrapped indexes, URL resolution, malformed entry skipping
 - `BackupJsonTest` - backup round trip and format version
+- `AudioVariantDetectorTest` - sub/dub/raw keywords, audio-track languages and false positives such as "Subaru"
+- `VideoSelectorTest` - preferred variant, quality, extension preference and https tie-breaking
+- `SettingsCodecTest` - DataStore settings round trip, including the new audio preferences

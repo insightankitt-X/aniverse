@@ -9,22 +9,27 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        // BaselineProfileRule and Macrobenchmark both need a debuggable device API >= 28.
+        // BaselineProfileRule and Macrobenchmark both need a debuggable device on API >= 28.
         minSdk = 28
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // This module instruments the app; it is not shipped.
+    // This module instruments the app and is never shipped. A com.android.test module registers
+    // no signing configs of its own; AGP signs the test APK with the target app's debug key.
     targetProjectPath = ":app"
     experimentalProperties["android.experimental.self-instrumenting"] = true
 
     buildTypes {
         create("benchmark") {
             isDebuggable = true
-            signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
         }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 
     kotlinOptions {
@@ -32,7 +37,7 @@ android {
     }
 }
 
-// Copy the generated file to app/src/main/baselineProfiles/baseline-prof.txt so AGP packages it.
+// Write the generated profile to app/src/main/baselineProfiles/baseline-prof.txt so AGP packages it.
 baselineProfile {
     saveInSrc = true
 }

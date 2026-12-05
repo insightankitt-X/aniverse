@@ -11,12 +11,11 @@ import org.junit.runner.RunWith
 /**
  * Generates `app/src/main/baselineProfiles/baseline-prof.txt`.
  *
- * Run on a physical API 28+ device with the benchmark app installed:
+ * Run on a physical API 28+ device with the benchmark build installed:
  *   ./gradlew :baselineprofile:generateBaselineProfile
  *
- * The walk below intentionally covers cold start, the Home dynamic rows, the
- * My List grid and the Details -> episode path, because those are the frames
- * the profile needs to precompile.
+ * The walk below intentionally covers cold start, the Home dynamic rows, the My List grid and
+ * the Details -> episode path, because those are the frames the profile needs to precompile.
  */
 @RunWith(AndroidJUnit4::class)
 class BaselineProfileGenerator {
@@ -75,5 +74,10 @@ class BaselineProfileGenerator {
             (device.displayHeight * 0.5f).toInt(),
             24,
         )
+    }
+
+    private companion object {
+        /** The benchmark variant of the app; build it with `:app:assembleBenchmark` first. */
+        const val PACKAGE = "app.aniverse.local.benchmark"
     }
 }

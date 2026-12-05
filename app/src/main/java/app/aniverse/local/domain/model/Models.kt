@@ -15,6 +15,27 @@ data class SourceRef(
 
 enum class SeriesStatus { ONGOING, COMPLETED, LICENSED, PUBLISHING_FINISHED, CANCELLED, ON_HIATUS, UNKNOWN }
 
+/**
+ * The audio variant a link offers. Sources express this in incompatible ways, so the app keeps one
+ * vocabulary and detects it in `data/AudioVariantDetector`.
+ */
+enum class AudioLanguage { SUB, DUB, RAW, UNKNOWN }
+
+/** The user's global preference; ASK leaves the choice to the per-series memory. */
+enum class PreferredAudio { SUB, DUB, ASK }
+
+/** Where a variant came from, so the UI can explain itself and tests can assert precedence. */
+enum class VariantEvidence { AUDIO_TRACK, KEYWORD, SERIES_TITLE, NONE }
+
+@Immutable
+data class AudioVariant(
+    val language: AudioLanguage = AudioLanguage.UNKNOWN,
+    val languageTag: String? = null,
+    val evidence: VariantEvidence = VariantEvidence.NONE,
+) {
+    val known: Boolean get() = language != AudioLanguage.UNKNOWN
+}
+
 @Immutable
 data class Series(
     val id: Long = 0L,
@@ -66,6 +87,7 @@ data class DownloadItem(
     val bytesDownloaded: Long,
     val totalBytes: Long,
     val quality: String?,
+    val audioVariant: String? = null,
     val errorMessage: String?,
     val filePath: String?,
 )
@@ -253,6 +275,12 @@ data class Settings(
     val playerQualityMode: PlayerQualityMode = PlayerQualityMode.AUTO,
     val playerPreferredQuality: String? = null,
     val playerSpeed: Float = 1f,
+    /** Sub, Dub or Ask. A per-series choice remembered in Room wins over this. */
+    val preferredAudio: PreferredAudio = PreferredAudio.ASK,
+    /** BCP-47-ish tag such as "en" or "pt-BR"; null means the player picks. */
+    val preferredSubtitleLanguage: String? = null,
+    /** Select subtitles automatically when the chosen audio is not the subtitle language. */
+    val autoSubtitleWhenForeign: Boolean = true,
     val subtitleSize: SubtitleSize = SubtitleSize.MEDIUM,
     val subtitleBackground: Boolean = true,
     val downloadTreeUri: String? = null,

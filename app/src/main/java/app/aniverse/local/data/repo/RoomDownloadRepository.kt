@@ -46,7 +46,8 @@ class RoomDownloadRepository @Inject constructor(
                             episodeName = episodeDao.byId(item.episodeId)?.name ?: "Episode",
                             seriesTitle = seriesRow.title,
                             thumbnailUrl = seriesRow.thumbnailUrl,
-                            state = runCatching { DownloadState.valueOf(item.state) }.getOrDefault(DownloadState.QUEUED),
+                            state = runCatching { DownloadState.valueOf(item.state) }
+                                .getOrDefault(DownloadState.QUEUED),
                             progress = item.progress,
                             bytesDownloaded = item.bytesDownloaded,
                             totalBytes = item.totalBytes,
@@ -77,7 +78,10 @@ class RoomDownloadRepository @Inject constructor(
     ): Boolean {
         if (episode.id <= 0L) return false
         val existing = downloadDao.byEpisode(episode.id)
-        if (existing?.state == DownloadState.COMPLETED.name && existing.filePath != null && storage.exists(existing.filePath)) {
+        if (existing?.state == DownloadState.COMPLETED.name &&
+            existing.filePath != null &&
+            storage.exists(existing.filePath)
+        ) {
             return false
         }
         val now = System.currentTimeMillis()
@@ -87,6 +91,7 @@ class RoomDownloadRepository @Inject constructor(
                 seriesId = episode.seriesId,
                 state = DownloadState.QUEUED.name,
                 quality = quality,
+                // Re-queuing the same episode keeps the variant already recorded for it.
                 audioVariant = audioVariant ?: existing?.audioVariant,
                 createdAt = existing?.createdAt ?: now,
                 updatedAt = now,

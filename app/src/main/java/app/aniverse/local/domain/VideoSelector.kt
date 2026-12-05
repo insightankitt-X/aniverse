@@ -45,9 +45,10 @@ object VideoSelector {
         val candidate = quality.filter { it.isDigit() }.toIntOrNull() ?: 0
         if (preferences.manualQuality && preferences.preferredQuality != null) {
             val wanted = preferences.preferredQuality.filter { it.isDigit() }.toIntOrNull()
-            if (wanted != null && candidate > 0) {
-                return if (candidate == wanted) 5_000 else (1_000 - kotlin.math.abs(candidate - wanted)).coerceAtLeast(0)
-            }
+            // An exact match always wins. When the source cannot serve it, the best remaining
+            // stream wins: ranking by distance collapsed every candidate to 0 and handed the
+            // episode to the lowest quality link.
+            if (wanted != null && candidate == wanted) return 5_000
         }
         return candidate.coerceIn(0, 4_320)
     }

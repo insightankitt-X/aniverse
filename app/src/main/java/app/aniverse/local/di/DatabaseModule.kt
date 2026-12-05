@@ -11,6 +11,7 @@ import app.aniverse.local.data.db.HistoryDao
 import app.aniverse.local.data.db.ProgressDao
 import app.aniverse.local.data.db.RepoDao
 import app.aniverse.local.data.db.SeriesDao
+import app.aniverse.local.data.db.SeriesPreferenceDao
 import app.aniverse.local.data.db.SourceCacheDao
 import app.aniverse.local.data.db.UpdateDao
 import dagger.Module
@@ -59,4 +60,7 @@ object DatabaseModule {
 
     @Provides
     fun updateDao(database: AniVerseDatabase): UpdateDao = database.updateDao()
+
+    @Provides
+    fun seriesPreferenceDao(database: AniVerseDatabase): SeriesPreferenceDao = database.seriesPreferenceDao()
 }

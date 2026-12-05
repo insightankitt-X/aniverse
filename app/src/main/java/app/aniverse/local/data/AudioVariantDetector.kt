@@ -37,7 +37,9 @@ object AudioVariantDetector {
         extensionHint: String? = null,
     ): AudioVariant {
         detectFromTracks(audioTrackTags)?.let { return it }
-        extensionHint?.let { hint -> variantOf(hint)?.let { return AudioVariant(it, evidence = VariantEvidence.AUDIO_TRACK) } }
+        extensionHint?.let { hint ->
+            variantOf(hint)?.let { return AudioVariant(it, evidence = VariantEvidence.AUDIO_TRACK) }
+        }
 
         detectIn(videoTitle, VariantEvidence.KEYWORD)?.let { return it }
         detectIn(hosterName, VariantEvidence.KEYWORD)?.let { return it }
@@ -54,6 +56,10 @@ object AudioVariantDetector {
     /** Stable key for "is this the same series with a different audio track?". */
     fun normalizeTitle(raw: String): String = raw
         .lowercase()
+        // Apostrophes are dropped rather than turned into a separator, so "Journey's End" and
+        // "Journeys End" produce the same key.
+        .replace("'", "")
+        .replace("\u2019", "")
         .replace(Regex("\\([^)]*\\)|\\[[^]]*]"), " ")
         .replace(
             Regex("$START(dub|dubbed|sub|subbed|raw|uncensored|season|part)$END", RegexOption.IGNORE_CASE),

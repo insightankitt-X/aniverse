@@ -37,10 +37,10 @@ android {
     }
 }
 
-// Write the generated profile to app/src/main/baselineProfiles/baseline-prof.txt so AGP packages it.
-baselineProfile {
-    saveInSrc = true
-}
+// No androidx.baselineProfile block here: on a com.android.test module the extension only carries
+// the collector options (managed devices, connected devices). `saveInSrc` is a property of the
+// module that consumes the profile, and `saveInSrc` on this module does not resolve.
+// After a run, copy the generated profile to app/src/main/baselineProfiles/baseline-prof.txt.
 
 dependencies {
     implementation(libs.androidx.test.ext.junit)

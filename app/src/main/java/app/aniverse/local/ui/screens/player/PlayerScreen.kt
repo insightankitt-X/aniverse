@@ -48,7 +48,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,7 +82,7 @@ import app.aniverse.local.domain.VideoSelector
 import app.aniverse.local.domain.model.AudioLanguage
 import app.aniverse.local.domain.model.Episode
 import app.aniverse.local.domain.model.PlaybackThresholds
-import app.aniverse.local.domain.model.PlayerQualityMode
+import app.aniverse.local.model.PlayerQualityMode
 import app.aniverse.local.domain.model.PreferredAudio
 import app.aniverse.local.domain.model.Series
 import app.aniverse.local.domain.model.Settings
@@ -251,9 +250,6 @@ class PlayerViewModel @Inject constructor(
                     error = null,
                 )
             }
-            if (wanted != null && chosen.audio.language == AudioLanguage.UNKNOWN) {
-                // Keep the preference; the next episode may have tagged variants.
-            }
         }
     }
 
@@ -349,7 +345,7 @@ class PlayerViewModel @Inject constructor(
     private fun PreferredAudio.toLanguage(): AudioLanguage? = when (this) {
         PreferredAudio.SUB -> AudioLanguage.SUB
         PreferredAudio.DUB -> AudioLanguage.DUB
-        else -> null
+        PreferredAudio.ASK -> null
     }
 }
 
@@ -364,7 +360,6 @@ fun PlayerScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val view = LocalView.current
-    val scope = rememberCoroutineScope()
     val activity = remember(context) { context.findActivity() }
     val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
 
@@ -598,22 +593,20 @@ fun PlayerScreen(
                             },
                     )
                     EdgeSwipe(
-                        alignment = Alignment.CenterStart,
+                        modifier = Modifier.align(Alignment.CenterStart),
                         onDelta = { fraction ->
                             val window = activity?.window
                             if (window != null) {
-                                val current = window.attributes.screenBrightness
-                                    .takeIf { it >= 0f } ?: 0.5f
-                                window.attributes = window.attributes.apply {
-                                    screenBrightness = (current + fraction).coerceIn(0.05f, 1f)
-                                }
-                                volumeHint = (current + fraction).coerceIn(0f, 1f)
+                                val current = window.attributes.screenBrightness.takeIf { it >= 0f } ?: 0.5f
+                                val next = (current + fraction).coerceIn(0.05f, 1f)
+                                window.attributes = window.attributes.apply { screenBrightness = next }
+                                volumeHint = next
                                 volumeHintVisible = true
                             }
                         },
                     )
                     EdgeSwipe(
-                        alignment = Alignment.CenterEnd,
+                        modifier = Modifier.align(Alignment.CenterEnd),
                         onDelta = { fraction ->
                             val manager = audioManager ?: return@EdgeSwipe
                             val max = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
@@ -816,12 +809,11 @@ fun PlayerScreen(
 }
 
 @Composable
-private fun EdgeSwipe(alignment: Alignment, onDelta: (Float) -> Unit) {
+private fun EdgeSwipe(modifier: Modifier, onDelta: (Float) -> Unit) {
     Box(
-        Modifier
+        modifier
             .fillMaxHeight()
             .width(40.dp)
-            .align(alignment)
             .pointerInput(Unit) {
                 detectVerticalDragGestures { change, dragAmount ->
                     change.consume()

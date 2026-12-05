@@ -51,6 +51,7 @@ class RoomDownloadRepository @Inject constructor(
                             bytesDownloaded = item.bytesDownloaded,
                             totalBytes = item.totalBytes,
                             quality = item.quality,
+                            audioVariant = item.audioVariant,
                             errorMessage = item.errorMessage,
                             filePath = item.filePath,
                         )
@@ -68,7 +69,12 @@ class RoomDownloadRepository @Inject constructor(
         )
     }
 
-    override suspend fun enqueue(series: Series, episode: Episode, quality: String?): Boolean {
+    override suspend fun enqueue(
+        series: Series,
+        episode: Episode,
+        quality: String?,
+        audioVariant: String?,
+    ): Boolean {
         if (episode.id <= 0L) return false
         val existing = downloadDao.byEpisode(episode.id)
         if (existing?.state == DownloadState.COMPLETED.name && existing.filePath != null && storage.exists(existing.filePath)) {
@@ -81,6 +87,7 @@ class RoomDownloadRepository @Inject constructor(
                 seriesId = episode.seriesId,
                 state = DownloadState.QUEUED.name,
                 quality = quality,
+                audioVariant = audioVariant ?: existing?.audioVariant,
                 createdAt = existing?.createdAt ?: now,
                 updatedAt = now,
             ),

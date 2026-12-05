@@ -30,10 +30,9 @@
 -dontwarn fi.iki.elonen.**
 -dontwarn app.cash.quickjs.**
 
-# Room generates implementations by name.
--keep class * extends androidx.room.RoomDatabase
--keep @androidx.room.Entity class *
--dontwarn androidx.room.paging.**
+# Room 2.7 ships consumer rules for generated DAOs and entities; do not keep every @Entity class
+# here. Only the database subclasses are loaded by name by the Room runtime.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
 
 # kotlinx.serialization keeps generated serializers via this rule set.
 -keepattributes *Annotation*, InnerClasses, Signature, RuntimeVisibleAnnotations

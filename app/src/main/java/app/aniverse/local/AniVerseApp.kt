@@ -1,6 +1,7 @@
 package app.aniverse.local
 
 import android.app.Application
+import android.os.StrictMode
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil.ImageLoader
@@ -58,6 +59,26 @@ class AniVerseApp : Application(), Configuration.Provider, ImageLoaderFactory {
         .build()
 
     override fun onCreate() {
+        // Debug-only: a main-thread disk read or network call becomes a log line instead of a
+        // dropped frame nobody can attribute. Release builds keep the original policy.
+        if (BuildConfig.DEBUG) {
+            StrictMode.setThreadPolicy(
+                StrictMode.ThreadPolicy.Builder()
+                    .detectDiskReads()
+                    .detectDiskWrites()
+                    .detectNetwork()
+                    .penaltyLog()
+                    .build(),
+            )
+            StrictMode.setVmPolicy(
+                StrictMode.VmPolicy.Builder()
+                    .detectLeakedClosableObjects()
+                    .detectLeakedRegistrationObjects()
+                    .penaltyLog()
+                    .build(),
+            )
+        }
+
         super.onCreate()
         scope.launch {
             // Downloads that lost their file show up as Missing instead of silently vanishing.

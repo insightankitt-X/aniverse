@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.PictureInPicture
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -82,7 +81,7 @@ import app.aniverse.local.domain.VideoSelector
 import app.aniverse.local.domain.model.AudioLanguage
 import app.aniverse.local.domain.model.Episode
 import app.aniverse.local.domain.model.PlaybackThresholds
-import app.aniverse.local.model.PlayerQualityMode
+import app.aniverse.local.domain.model.PlayerQualityMode
 import app.aniverse.local.domain.model.PreferredAudio
 import app.aniverse.local.domain.model.Series
 import app.aniverse.local.domain.model.Settings

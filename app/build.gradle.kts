@@ -66,6 +66,9 @@ android {
 
     buildFeatures {
         compose = true
+        // The debug-only StrictMode block reads BuildConfig.DEBUG; AGP 8 stopped generating
+        // BuildConfig by default.
+        buildConfig = true
     }
 
     packaging {

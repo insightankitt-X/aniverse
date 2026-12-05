@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -546,13 +547,18 @@ fun PlayerScreen(
                             useController = false
                             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                             setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                            // CaptionStyleCompat takes @ColorInt values, not Compose Colors.
                             subtitleView?.setStyle(
                                 CaptionStyleCompat(
-                                    Color.White,
-                                    if (state.settings.subtitleBackground) Color.Black.copy(alpha = 0.55f) else Color.Transparent,
-                                    Color.Transparent,
+                                    Color.White.toArgb(),
+                                    if (state.settings.subtitleBackground) {
+                                        Color.Black.copy(alpha = 0.55f).toArgb()
+                                    } else {
+                                        Color.Transparent.toArgb()
+                                    },
+                                    Color.Transparent.toArgb(),
                                     CaptionStyleCompat.EDGE_TYPE_NONE,
-                                    Color.White,
+                                    Color.White.toArgb(),
                                     null,
                                 ),
                             )
@@ -780,7 +786,7 @@ fun PlayerScreen(
                             text = {
                                 Text(
                                     if (video.audio.language == AudioLanguage.UNKNOWN) video.quality
-                                    else "${video.quality} · ${video.audio.language.label()}",
+                                    else "${video.quality} \u00b7 ${video.audio.language.label()}",
                                 )
                             },
                             onClick = {
